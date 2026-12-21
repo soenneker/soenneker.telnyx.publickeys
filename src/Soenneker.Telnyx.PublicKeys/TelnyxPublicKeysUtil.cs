@@ -15,6 +15,12 @@ namespace Soenneker.Telnyx.PublicKeys;
 /// <inheritdoc cref="ITelnyxPublicKeysUtil" />
 public sealed class TelnyxPublicKeysUtil : ITelnyxPublicKeysUtil
 {
+
+
+
+    private static readonly Action<ILogger, TimeSpan, Exception?> _logCached =
+        LoggerMessage.Define<TimeSpan>(LogLevel.Debug, default, "Cached the Telnyx webhook-signing public key for {CacheDuration}");
+
     private static readonly TimeSpan _cacheDuration = TimeSpan.FromHours(24);
     private static readonly TimeSpan _conditionalRefreshCooldown = TimeSpan.FromMinutes(1);
     private const string _publicKeyPath = "public_key";
@@ -95,7 +101,8 @@ public sealed class TelnyxPublicKeysUtil : ITelnyxPublicKeysUtil
 
     private async ValueTask<string> RetrieveAndCache(CancellationToken cancellationToken)
     {
-        _logger.LogDebug("Retrieving the Telnyx webhook-signing public key");
+        if (_logger.IsEnabled(LogLevel.Debug))
+            _logger.LogDebug("Retrieving the Telnyx webhook-signing public key");
 
         HttpClient client = await _telnyxHttpClient.Get(cancellationToken).NoSync();
 
@@ -120,8 +127,7 @@ public sealed class TelnyxPublicKeysUtil : ITelnyxPublicKeysUtil
             throw new JsonException("The Telnyx public-key response did not contain a valid Base64-encoded Ed25519 public key.");
 
         Volatile.Write(ref _cached, new CacheEntry(publicKey, DateTimeOffset.UtcNow.Add(_cacheDuration)));
-        if (_logger.IsEnabled(LogLevel.Debug))
-            _logger.LogDebug("Cached the Telnyx webhook-signing public key for {CacheDuration}", _cacheDuration);
+        _logCached(_logger, _cacheDuration, null);
 
         return publicKey;
     }
